@@ -4,15 +4,16 @@ Run: python3 stamp.py   (idempotent: a page already carrying the stamp is skippe
 
 Layout, measured on these files (A4, 595 x 842 pt): page content starts at y >= 51 and each page already has its own
 footer line ("<title> | Page N of M") at y 797-806. The header goes in the empty top band (baseline y = 30), the credit
-line goes below the existing footer (baseline y = 826), both in grey 8.5 pt. The existing footer already carries
-"Page N of M" at the right edge, so no second page number is added."""
+line goes below the existing footer (baseline y = 826): credit at the left margin, "Page X of Y" at the right, in grey 8.5 pt.
+Re-stamping: start again from the unstamped originals (git history), since a stamped file is skipped."""
 import glob, sys
 import pymupdf as fitz
 
-HEAD = 'ICSE Class 10 (2027) Study Hub  |  ethanhakim.com'
-FOOT = 'Shoeb Hakim  ·  shoebhakim.com  ·  ethanhakim.com'
+HEAD = 'ICSE Class 10 (2027) Study Hub  |  ethanhakim.in'
+FOOT = 'Shoeb Hakim  \u00b7  shoebhakim.com  \u00b7  ethanhakim.in'
 GREY = (0.47, 0.49, 0.53)
 SIZE = 8.5
+LEFT, RIGHT = 51, 51   # the same side margins as the page's own footer
 MARK = 'ICSE Class 10 (2027) Study Hub'
 
 def clear(page, rect):
@@ -36,13 +37,15 @@ for f in sorted(glob.glob('pdfs/*.pdf')):
         W, H = page.rect.width, page.rect.height
         font = fitz.Font('helv')
         hw, fw = font.text_length(HEAD, SIZE), font.text_length(FOOT, SIZE)
-        hpt, fpt = fitz.Point((W - hw) / 2, 30), fitz.Point((W - fw) / 2, H - 16)
+        num = f'Page {page.number + 1} of {doc.page_count}'
+        nw = font.text_length(num, SIZE)
+        hpt, fpt, npt = fitz.Point((W - hw) / 2, 30), fitz.Point(LEFT, H - 16), fitz.Point(W - RIGHT - nw, H - 16)
         hbox = fitz.Rect(hpt.x - 2, hpt.y - SIZE, hpt.x + hw + 2, hpt.y + 3)
-        fbox = fitz.Rect(fpt.x - 2, fpt.y - SIZE, fpt.x + fw + 2, fpt.y + 3)
-        if not (clear(page, hbox) and clear(page, fbox)):
+        fbox = fitz.Rect(fpt.x - 2, fpt.y - SIZE, npt.x + nw + 2, fpt.y + 3)
+        if not (clear(page, hbox) and clear(page, fbox)) or fpt.x + fw + 12 > npt.x:
             bad.append(f'{f} page {page.number + 1}'); continue
         page.wrap_contents()
-        for pt, txt in ((hpt, HEAD), (fpt, FOOT)):
+        for pt, txt in ((hpt, HEAD), (fpt, FOOT), (npt, num)):
             page.insert_text(pt, txt, fontname='helv', fontsize=SIZE, color=GREY)
     if bad: sys.exit('space not clear, nothing saved for: ' + ', '.join(bad))
     doc.save(f + '.tmp', garbage=3, deflate=True)
